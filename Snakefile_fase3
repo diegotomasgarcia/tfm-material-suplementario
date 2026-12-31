@@ -1,0 +1,72 @@
+
+SAMPLES = open("config/samples_fase2.txt").read().splitlines()
+
+rule all:
+    input:
+        expand("results/fase3_alineamiento/{sample}_Aligned.sortedByCoord.out.bam", sample=SAMPLES),
+        expand("results/fase3_indices/{sample}_Aligned.sortedByCoord.out.bam.bai", sample=SAMPLES),
+        "results/fase3_counts/counts.txt",
+        "results/fase3_counts/counts.txt.summary"
+        
+        
+        
+#Alineamiento de las lecturas con STAR
+rule star:
+    input:
+        "results/fase2_fastp/{sample}.fastq"
+    output:
+        "results/fase3_alineamiento/{sample}_Aligned.sortedByCoord.out.bam"
+    threads: 4
+    shell:
+        """
+        mkdir -p results/fase3_alineamiento
+        STAR \
+            --runThreadN {threads} \
+            --genomeDir indice_STAR \
+            --readFilesIn {input} \
+            --outSAMtype BAM SortedByCoordinate \
+            --outFileNamePrefix results/fase3_alineamiento/{wildcards.sample}_
+        """
+#input: utiliza el FASTQ filtrado de cada muestra.
+#genomeDir: indica dónde está el índice STAR que ya generamos.
+#runThreadN: utiliza cuatro hilos de procesamiento.
+#outSAMtype BAM SortedByCoordinate: genera el resultado en BAM y lo ordena por coordenadas, algo que necesitaremos posteriormente.
+#outFileNamePrefix: establece dónde se guardarán los resultados.
+#como nuestras lecturas son single-end, utilizamos --readFilesIn con un único archivo FASTQ
+
+#prueba con una sola muestra snakemake -s Snakefile_fase3 --cores 1 -n results/fase3_alineamiento/SRR3157044_Aligned.sortedByCoord.out.bam
+
+#Index de los archivos BAM con SAMtools
+rule samtools_index:
+    input:
+        "results/fase3_alineamiento/{sample}_Aligned.sortedByCoord.out.bam"
+    output:
+        "results/fase3_indices/{sample}_Aligned.sortedByCoord.out.bam.bai"
+    shell:
+        """
+        mkdir -p results/fase3_indices
+        samtools index {input} {output}
+        """
+
+#Recuento con featureCounts
+rule featurecounts:
+    input:
+        bams=expand("results/fase3_alineamiento/{sample}_Aligned.sortedByCoord.out.bam", sample=SAMPLES),
+        annotation="referencia/B_napus.annotation_v5_featureCounts.gtf"
+    output:
+        counts="results/fase3_counts/counts.txt",
+        summary="results/fase3_counts/counts.txt.summary"
+    threads: 4
+    shell:
+        """
+        mkdir -p results/fase3_counts
+        featureCounts \
+            -T {threads} \
+            -a {input.annotation} \
+            -o {output.counts} \
+            {input.bams}
+        """
+
+
+#Run de prueba: snakemake -s Snakefile_fase3 --cores 1 -n
+#Run: snakemake -s Snakefile_fase3 --cores 1

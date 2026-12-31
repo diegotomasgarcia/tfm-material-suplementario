@@ -1,0 +1,67 @@
+
+SAMPLES = open("config/samples_fase1.txt").read().splitlines()  #Leer la lista de muestras
+
+
+#Objetivo: informe multiqc
+rule all:
+    input:
+        expand("results/fase1_qc/{sample}_fastqc.html", sample=SAMPLES),
+        expand("results/fase1_qc/{sample}_fastqc.zip", sample=SAMPLES),
+        "results/fase1_multiqc/multiqc_fase1.html"
+
+
+#Descarga
+rule prefetch:
+    output:
+        "results/fase1_raw_data/{sample}/{sample}.sra"
+    shell:
+        """
+        mkdir -p results/fase1_raw_data
+        prefetch {wildcards.sample} -O results/fase1_raw_data
+        """
+
+
+#Conversión a fastq
+rule fasterq_dump:
+    input:
+        "results/fase1_raw_data/{sample}/{sample}.sra"
+    output:
+        "results/fase1_fastq/{sample}.fastq"
+    shell:
+        """
+        mkdir -p results/fase1_fastq
+        fasterq-dump {input} -O results/fase1_fastq
+        """
+
+
+#control de calidad fastQC
+rule fastqc:
+    input:
+        "results/fase1_fastq/{sample}.fastq"
+    output:
+        html = "results/fase1_qc/{sample}_fastqc.html",
+        zip = "results/fase1_qc/{sample}_fastqc.zip"
+    shell:
+        """
+        mkdir -p results/fase1_qc
+        fastqc --outdir results/fase1_qc {input}
+        """
+
+
+#MultiQC
+rule multiqc:
+    input:
+        expand("results/fase1_qc/{sample}_fastqc.zip", sample=SAMPLES)
+    output:
+        "results/fase1_multiqc/multiqc_fase1.html"
+    shell:
+        """
+        mkdir -p results/fase1_multiqc
+        multiqc results/fase1_qc/ \
+            -o results/fase1_multiqc/ \
+            -n multiqc_fase1.html \
+            --force
+        """
+
+#Run de prueba: snakemake -s Snakefile_fase1 --cores 1 -n
+#Run: snakemake -s Snakefile_fase1 --cores 1
